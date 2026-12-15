@@ -67,7 +67,7 @@
 
 | 파일 | 역할 |
 | --- | --- |
-| `src/This_work_book.bas` | ThisWorkbook 코드: 파일 열 때 자동 실행, 시트 이동 시 챗봇 표시·숨김 |
+| `src/ThisWorkbook.cls` | ThisWorkbook 코드: 파일 열 때 자동 실행, 시트 이동 시 챗봇 표시·숨김 |
 | `src/modSearch.bas` | 챗봇 수동 실행 진입점 |
 | `src/modeCache.bas` | 시트 데이터 캐시, 검색 인덱스, 자동완성 검색 |
 | `src/frmSCMChat.frm` / `.frx` | 챗봇 화면(UserForm), 조회 결과 출력. `.frx`에 헤더 로고(`imgLogo`)와 봇 아이콘(`imgBot`) 그림 포함 |
@@ -89,7 +89,7 @@
 1. Excel에서 `.xlsm` 파일을 열고 `Alt + F11`로 VBA 편집기를 엽니다.
 2. `src/` 폴더의 파일을 **파일 → 파일 가져오기**로 불러옵니다.
 3. 통합문서에 `입고 일정`, `이송 정보` 시트가 있어야 합니다.
-4. `src/This_work_book.bas`의 코드는 가져오기 대신, VBA 편집기의 **ThisWorkbook** 모듈을 열어 그대로 붙여넣습니다.
+4. `src/ThisWorkbook.cls`의 코드는 가져오기 대신, VBA 편집기의 **ThisWorkbook** 모듈을 열어 그대로 붙여넣습니다.
 5. 파일을 저장하고 다시 열면 챗봇이 자동으로 실행됩니다. 수동으로 실행하려면 `OpenSCMChat` 매크로를 실행합니다.
 
 > 이 저장소의 VBA 파일은 GitHub에서 한글이 보이도록 UTF-8로 저장되어 있습니다. VBA 편집기로 가져올 때 한글이 깨지면, 메모장에서 인코딩을 ANSI로 바꿔 저장한 뒤 가져오세요.
