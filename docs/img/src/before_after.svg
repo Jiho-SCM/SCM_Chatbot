@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" font-family="'Noto Sans CJK KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif">
+<rect width="1200" height="470" rx="16" fill="#ffffff"/>
+<text x="60" y="58" font-size="28" font-weight="700" fill="#1F2A44">모델 일정 조회, 물류팀에 묻지 않고 2초 만에</text>
+<text x="60" y="90" font-size="17" fill="#5B6475">영업사원이 수입 제품의 입항·입고 일정을 엑셀 안 챗봇에서 직접 찾습니다 (파일럿 16명 → 전사 약 200명 예정)</text>
+<rect x="60" y="120" width="520" height="250" rx="14" fill="#FFF6EC" stroke="#F2D3AE"/>
+<text x="88" y="160" font-size="19" font-weight="700" fill="#B7651B">이전: 필터로 찾거나 물류팀에 문의</text>
+<text x="88" y="200" font-size="17" fill="#3D4657">① 관리 엑셀을 열고 필터 조작</text>
+<text x="88" y="230" font-size="17" fill="#3D4657">② 모델 목록에서 직접 찾기 (검색이 잘 안 됨)</text>
+<text x="88" y="260" font-size="17" fill="#3D4657">③ 못 찾으면 물류팀에 메일·메신저 문의</text>
+<text x="88" y="290" font-size="17" fill="#3D4657">④ 파일이 무거워 여는 데만 30초</text>
+<text x="88" y="340" font-size="28" font-weight="800" fill="#B7651B">조회 10초 · 문의 월 30회+</text>
+<text x="600" y="255" font-size="40" font-weight="800" fill="#8A96AA">→</text>
+<rect x="640" y="120" width="500" height="250" rx="14" fill="#EAF6EF" stroke="#BFE3CC"/>
+<text x="668" y="160" font-size="19" font-weight="700" fill="#23794A">지금: 모델명만 입력</text>
+<text x="668" y="200" font-size="17" fill="#3D4657">① 파일을 열면 챗봇이 자동으로 뜸</text>
+<text x="668" y="230" font-size="17" fill="#3D4657">② 앞 글자만 쳐도 모델 자동완성</text>
+<text x="668" y="260" font-size="17" fill="#3D4657">③ 진행 중 주문별 입항·입고일을 표로</text>
+<text x="668" y="290" font-size="17" fill="#3D4657">④ 가벼운 조회용 파일로 5초 안에 열림</text>
+<text x="668" y="340" font-size="28" font-weight="800" fill="#23794A">조회 2초 · 문의 26일간 5회</text>
+<text x="60" y="420" font-size="17" fill="#1F2A44"><tspan font-weight="700">물류팀의 반복 응대가 줄고</tspan> 영업은 기다리지 않고 바로 매출 계획을 세웁니다.</text>
+</svg>
