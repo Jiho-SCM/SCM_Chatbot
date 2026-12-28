@@ -310,7 +310,8 @@ Private Sub ShowGreeting()
     BeginBotTurn
     AppendChat "안녕하세요! SCM 물류 챗봇입니다."
     AppendChat "모델명이나 제품 이름으로 물어보세요."
-    AppendChat "예) MODEL-001 / 제습기 20리터 언제 와? / 다음주 A센터 입고"
+    AppendChat "예) MODEL-001 / 냉난방 16평 / 할인점 6평"
+    AppendChat "     제습기 20리터 언제 와? / 다음주 A센터 입고"
     EndBotTurn
 
 End Sub
@@ -786,7 +787,7 @@ Private Sub ShowNaturalAnswer(ByVal question As String)
         End If
 
         AppendChat "모델명이나 제품 이름·평형으로 다시 물어봐 주세요."
-        AppendChat "예) 냉난방 16평 / 제습기 20리터 / QM 19평 / 이번주 벽걸이 입고"
+        AppendChat "예) 냉난방 16평 / 제습기 20리터 / 이번주 벽걸이 입고"
 
         If Not NLEnsure Then AppendChat "(‘" & NL_DICT_SHEET & "’ 시트를 찾지 못했습니다.)"
 
