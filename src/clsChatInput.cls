@@ -60,8 +60,10 @@ Private Sub Txt_KeyDown( _
         Case vbKeyReturn
 
             If listShown Then
-                If Suggestions.ListIndex < 0 Then Suggestions.ListIndex = 0
-                frmSCMChat.SelectChatSuggestion Suggestions.Value
+                ' 모델코드를 치는 중이면 첫 번째 후보 자동 선택 (기존 방식)
+                ' 한글 질문은 고른 후보가 없으면 입력한 문장 그대로 보냄
+                If Suggestions.ListIndex < 0 And Not HasHangul(txt.Text) Then Suggestions.ListIndex = 0
+                If Suggestions.ListIndex >= 0 Then frmSCMChat.SelectChatSuggestion Suggestions.Value
             End If
 
             ' Enter 한 번으로 조회

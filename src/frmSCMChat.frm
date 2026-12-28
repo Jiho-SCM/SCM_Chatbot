@@ -35,6 +35,8 @@ Private mUpdatingSuggestions As Boolean
 Private mResizing As Boolean
 Private mFormReady As Boolean
 
+Private mPickList As Collection     ' 번호로 고를 수 있는 모델 목록 (자연어 검색 결과)
+
 Private mLabelCount As Long
 Private mContentHeight As Single
 
@@ -307,8 +309,8 @@ Private Sub ShowGreeting()
 
     BeginBotTurn
     AppendChat "안녕하세요! SCM 물류 챗봇입니다."
-    AppendChat "조회할 모델명을 입력 후 Enter 키를 눌러주세요."
-    AppendChat "앞 글자만 입력하시면 자동 목록이 나타납니다."
+    AppendChat "모델명이나 제품 이름으로 물어보세요."
+    AppendChat "예) MODEL-001 / 제습기 20리터 언제 와? / 다음주 A센터 입고"
     EndBotTurn
 
 End Sub
@@ -337,6 +339,9 @@ Private Sub ResetChatHistory()
     mLabelCount = 0
     mIndent = TEXT_LEFT
     mInBotTurn = False
+    Set mPickList = Nothing
+
+    NLReset                         ' 자연어사전·동의어 시트 다시 읽기
 
     mHistory.ScrollTop = 0
     mHistory.ScrollHeight = mHistory.InsideHeight
@@ -362,6 +367,7 @@ End Sub
 Private Sub ProcessUserMessage()
 
     Dim userMessage As String
+    Dim pickedModel As String
 
     userMessage = Trim$(CStr(mInput.Value))
 
@@ -374,10 +380,12 @@ Private Sub ProcessUserMessage()
 
     If Not EnsureSCMCache Then
         AppendChat "SCM 데이터를 불러오지 못했습니다."
-    ElseIf Not ModelExistsInCache(userMessage) Then
-        AppendChat "검색 결과가 없습니다. 모델명을 다시 확인해 주세요."
-    Else
+    ElseIf ModelExistsInCache(userMessage) Then
         ShowInboundResults userMessage
+    ElseIf TryPickNumber(userMessage, pickedModel) Then
+        ShowNamedResult pickedModel
+    Else
+        ShowNaturalAnswer userMessage
     End If
 
     EndBotTurn
@@ -745,6 +753,390 @@ ErrorHandler:
     AppendChat "입고 일정 조회 중 오류가 발생했습니다: " & Err.Description
 
 End Sub
+
+' =========================================================
+' 5-1. 자연어 질문 (modNLSearch)
+' =========================================================
+Private Sub ShowNaturalAnswer(ByVal question As String)
+
+    Dim r As Object
+    Dim models As Collection
+    Dim best As Long
+    Dim i As Long
+
+    On Error GoTo ErrorHandler
+
+    Set r = NLParse(question)
+
+    ' 기간이나 물류센터가 있으면 입고 목록
+    If r("hasPeriod") Or r("center") <> "" Then
+        ShowPeriodReport r
+        Exit Sub
+    End If
+
+    Set models = r("models")
+    best = r("best")
+
+    If models.Count = 0 Then
+
+        If r("hasProduct") Then
+            AddChatLine "‘" & r("terms") & "’에 맞는 모델을 찾지 못했습니다.", CLR_DARK, True
+        Else
+            AddChatLine "질문을 이해하지 못했습니다.", CLR_DARK, True
+        End If
+
+        AppendChat "모델명이나 제품 이름·평형으로 다시 물어봐 주세요."
+        AppendChat "예) 냉난방 16평 / 제습기 20리터 / QM 19평 / 이번주 벽걸이 입고"
+
+        If Not NLEnsure Then AppendChat "(‘" & NL_DICT_SHEET & "’ 시트를 찾지 못했습니다.)"
+
+        Exit Sub
+
+    End If
+
+    If r("relaxed") Then
+
+        AddChatLine "‘" & r("terms") & "’와 정확히 맞는 모델이 없습니다.", CLR_DARK, True
+        AppendChat "비슷한 모델입니다. 번호를 입력하면 조회합니다."
+        ShowPickList models, 1
+
+    ElseIf best >= 1 And best <= 3 Then
+
+        ' 가장 잘 맞는 모델 1~3개는 바로 조회
+        For i = 1 To best
+            If i > 1 Then AddDivider
+            ShowNamedResult CStr(models(i))
+        Next i
+
+        If models.Count > best Then
+            AddDivider
+            AddChatLine "다른 후보 (번호를 입력하면 조회합니다)", CLR_GRAY, True
+            ShowPickList models, best + 1
+        Else
+            Set mPickList = Nothing
+        End If
+
+    Else
+
+        AddChatLine "‘" & r("terms") & "’에 해당하는 모델이 " & models.Count & "개 있습니다.", CLR_DARK, True
+        AppendChat "번호를 입력하면 조회합니다."
+        ShowPickList models, 1
+
+    End If
+
+    UpdateChatScroll
+    Exit Sub
+
+ErrorHandler:
+
+    AppendChat "질문 처리 중 오류가 발생했습니다: " & Err.Description
+
+End Sub
+
+' 영업 명칭(회색) + 기존 입고 일정 결과
+Private Sub ShowNamedResult(ByVal modelName As String)
+
+    Dim nm As String
+
+    nm = NLNameOf(modelName)
+    If nm <> "" Then AddChatLine nm, CLR_GRAY, False
+
+    If ModelExistsInCache(modelName) Then
+        ShowInboundResults modelName
+    Else
+        ' 사전에는 있지만 입고 일정에 없는 모델
+        AddChatLine modelName, CLR_BLUE, True
+        AppendChat "현재 입고 일정에 없는 모델입니다. 물류관리팀에 문의 바랍니다."
+    End If
+
+End Sub
+
+' 번호 목록: "1) | MODEL-001 | 8평 벽걸이 | 진행 중 2 / 총 5건"
+Private Sub ShowPickList(ByVal models As Collection, ByVal startIndex As Long)
+
+    Const MAX_PICK As Long = 15
+
+    Dim lines As New Collection
+    Dim lineLabels As Collection
+    Dim i As Long
+    Dim nm As String
+    Dim modelName As String
+
+    Set mPickList = New Collection
+
+    For i = startIndex To models.Count
+
+        If mPickList.Count >= MAX_PICK Then Exit For
+
+        modelName = CStr(models(i))
+        mPickList.Add modelName
+
+        nm = NLNameOf(modelName)
+        If nm = "" Then nm = "-"
+
+        Set lineLabels = New Collection
+        AddItemsLine mIndent, _
+            Array(mPickList.Count & ")", modelName, nm, ActiveText(modelName)), _
+            Array(CLR_BLUE, CLR_DARK, CLR_GRAY, CLR_GRAY), 1, lineLabels
+        lines.Add lineLabels
+
+    Next i
+
+    AlignColumns lines, Array(True, False, False, False)
+
+    If models.Count - startIndex + 1 > MAX_PICK Then
+        AppendChat "외 " & (models.Count - startIndex + 1 - MAX_PICK) & "개는 생략했습니다. 조건을 더 붙여 주세요."
+    End If
+
+End Sub
+
+' "진행 중 2 / 총 5건"
+Private Function ActiveText(ByVal modelName As String) As String
+
+    Dim rowNo As Variant
+    Dim total As Long
+    Dim active As Long
+
+    If Not ModelExistsInCache(modelName) Then
+        ActiveText = "입고 일정 없음"
+        Exit Function
+    End If
+
+    For Each rowNo In GetModelRowsFromCache(modelName)
+        total = total + 1
+        If ChatText(gInboundData(rowNo, 8)) <> "입고완료" Then active = active + 1
+    Next rowNo
+
+    ActiveText = "진행 중 " & active & " / 총 " & total & "건"
+
+End Function
+
+' 직전 번호 목록에서 고르기 ("2", "2번")
+Private Function TryPickNumber(ByVal text As String, ByRef modelName As String) As Boolean
+
+    Dim n As Long
+
+    If mPickList Is Nothing Then Exit Function
+
+    text = Trim$(Replace$(Replace$(text, "번", ""), ")", ""))
+
+    If Len(text) = 0 Or Len(text) > 2 Then Exit Function
+    If Not text Like String$(Len(text), "#") Then Exit Function
+
+    n = CLng(text)
+    If n < 1 Or n > mPickList.Count Then Exit Function
+
+    modelName = mPickList(n)
+    TryPickNumber = True
+
+End Function
+
+' 기간·물류센터 입고 목록 ("다음주 A센터 입고", "이번달 제습기")
+Private Sub ShowPeriodReport(ByVal r As Object)
+
+    Const MAX_LINES As Long = 30
+
+    Dim models As Collection
+    Dim pStart As Date
+    Dim pEnd As Date
+    Dim title As String
+    Dim centerName As String
+
+    Dim sortKeys() As String
+    Dim items() As Variant
+    Dim cnt As Long
+    Dim totalQty As Double
+
+    Dim m As Variant
+    Dim rowNo As Variant
+    Dim entry As Variant
+    Dim parts As Variant
+    Dim poNo As String
+    Dim stage As Long
+    Dim col As Long
+    Dim d As Date
+    Dim qty As Double
+
+    Dim i As Long
+    Dim j As Long
+    Dim tmpK As String
+    Dim tmpI As Variant
+    Dim showCount As Long
+
+    Dim lines As New Collection
+    Dim lineLabels As Collection
+
+    On Error GoTo ErrorHandler
+
+    centerName = r("center")
+
+    If r("hasPeriod") Then
+        pStart = r("pStart")
+        pEnd = r("pEnd")
+        title = r("pLabel")
+    Else
+        pStart = Date
+        pEnd = DateSerial(2999, 12, 31)
+        title = "오늘 이후"
+    End If
+
+    If r("hasProduct") Then
+        Set models = r("models")
+        If models.Count = 0 Then
+            AddChatLine "‘" & r("terms") & "’에 맞는 모델을 찾지 못했습니다.", CLR_DARK, True
+            Exit Sub
+        End If
+    Else
+        Set models = AllCacheModels()
+    End If
+
+    ReDim sortKeys(1 To 64)
+    ReDim items(1 To 64)
+
+    For Each m In models
+
+        For Each rowNo In GetModelRowsFromCache(CStr(m))
+
+            poNo = ChatText(gInboundData(rowNo, 3))
+
+            For stage = 1 To 3
+
+                col = 9 + (stage - 1) * 3
+
+                If SafeCacheNumber(gInboundData(rowNo, col)) > 0 Then
+
+                    For Each entry In StageInboundEntries(poNo, CStr(m), CLng(rowNo), stage)
+
+                        parts = Split(CStr(entry), vbTab)
+
+                        If UBound(parts) >= 3 Then
+
+                            d = DateSerial(CLng(Left$(parts(3), 4)), _
+                                           CLng(Mid$(parts(3), 5, 2)), _
+                                           CLng(Right$(parts(3), 2)))
+
+                            If d >= pStart And d <= pEnd Then
+
+                                If centerName = "" Or CStr(parts(1)) = centerName Then
+
+                                    If CStr(parts(2)) = "" Then
+                                        qty = SafeCacheNumber(gInboundData(rowNo, col))
+                                    Else
+                                        qty = SafeCacheNumber(Replace$(CStr(parts(2)), " EA", ""))
+                                    End If
+
+                                    cnt = cnt + 1
+
+                                    If cnt > UBound(sortKeys) Then
+                                        ReDim Preserve sortKeys(1 To cnt * 2)
+                                        ReDim Preserve items(1 To cnt * 2)
+                                    End If
+
+                                    sortKeys(cnt) = CStr(parts(3)) & CStr(m)
+                                    items(cnt) = Array(CStr(parts(0)), CStr(m), qty, CStr(parts(1)))
+                                    totalQty = totalQty + qty
+
+                                End If
+
+                            End If
+
+                        End If
+
+                    Next entry
+
+                End If
+
+            Next stage
+
+        Next rowNo
+
+    Next m
+
+    ' 날짜 → 모델 순
+    For i = 2 To cnt
+        tmpK = sortKeys(i)
+        tmpI = items(i)
+        j = i - 1
+        Do While j >= 1
+            If sortKeys(j) <= tmpK Then Exit Do
+            sortKeys(j + 1) = sortKeys(j)
+            items(j + 1) = items(j)
+            j = j - 1
+        Loop
+        sortKeys(j + 1) = tmpK
+        items(j + 1) = tmpI
+    Next i
+
+    title = title & " 입고"
+    If centerName <> "" Then title = title & " · " & centerName
+    If r("hasProduct") Then title = title & " · " & r("terms")
+
+    AddChatLine title, CLR_BLUE, True
+
+    If cnt = 0 Then
+        AppendChat "해당하는 입고 내역이 없습니다."
+        UpdateChatScroll
+        Exit Sub
+    End If
+
+    AddItemsLine mIndent, _
+        Array("총 " & cnt & "건", "수량 " & QuantityText(totalQty)), _
+        Array(CLR_DARK, CLR_DARK), 0
+
+    AddDivider
+
+    showCount = cnt
+    If showCount > MAX_LINES Then showCount = MAX_LINES
+
+    For i = 1 To showCount
+        Set lineLabels = New Collection
+        AddItemsLine mIndent, _
+            Array(items(i)(0), items(i)(1), QuantityText(CDbl(items(i)(2))), items(i)(3)), _
+            Array(CLR_DARK, CLR_DARK, CLR_DARK, CLR_GRAY), 0, lineLabels
+        lines.Add lineLabels
+    Next i
+
+    AlignColumns lines, Array(False, False, True, False)
+
+    If cnt > MAX_LINES Then
+        AppendChat "외 " & (cnt - MAX_LINES) & "건은 생략했습니다. 제품 이름이나 센터를 함께 입력하면 줄어듭니다."
+    End If
+
+    UpdateChatScroll
+    Exit Sub
+
+ErrorHandler:
+
+    AppendChat "입고 목록 조회 중 오류가 발생했습니다: " & Err.Description
+
+End Sub
+
+' 입고 일정에 있는 모든 모델 (기간·센터만 물었을 때)
+Private Function AllCacheModels() As Collection
+
+    Dim result As New Collection
+    Dim seen As Object
+    Dim i As Long
+    Dim nm As String
+
+    Set seen = CreateObject("Scripting.Dictionary")
+    seen.CompareMode = vbTextCompare
+
+    If IsArray(gInboundData) Then
+        For i = 2 To UBound(gInboundData, 1)
+            nm = SafeCacheText(gInboundData(i, 6))
+            If nm <> "" Then
+                If Not seen.Exists(nm) Then
+                    seen.Add nm, True
+                    result.Add nm
+                End If
+            End If
+        Next i
+    End If
+
+    Set AllCacheModels = result
+
+End Function
 
 ' 매출계획 월 오름차순 정렬 (같은 월은 원래 순서 유지)
 Private Function SortRowsByPlanMonth(ByVal rowList As Collection) As Long()
@@ -1306,7 +1698,8 @@ End Function
 
 ' =========================================================
 ' PO + 모델명 기준 입고 차수별 이송 내역 (날짜 + 센터별 합계, 날짜순)
-' 항목은 vbTab으로 구분: "01/08(목)" vbTab "A센터" vbTab "2,280 EA"
+' 항목은 vbTab으로 구분: "01/08(목)" vbTab "A센터" vbTab "2,280 EA" vbTab "20260108"
+' (마지막 yyyymmdd는 자연어 기간 검색용)
 ' 입고일이 없으면 "미정" 한 개
 ' =========================================================
 Private Function StageInboundEntries( _
@@ -1354,7 +1747,8 @@ Private Function StageInboundEntries( _
     End If
 
     If Not IsArray(gTransferData) Then
-        result.Add InboundDateLabel(stageStartDate) & vbTab & "이송 자료 없음"
+        result.Add InboundDateLabel(stageStartDate) & vbTab & "이송 자료 없음" & vbTab & "" & _
+                   vbTab & Format$(stageStartDate, "yyyymmdd")
         Exit Function
     End If
 
@@ -1428,7 +1822,8 @@ Private Function StageInboundEntries( _
     Next transferRow
 
     If dict.Count = 0 Then
-        result.Add InboundDateLabel(stageStartDate) & vbTab & "이송 내역 없음"
+        result.Add InboundDateLabel(stageStartDate) & vbTab & "이송 내역 없음" & vbTab & "" & _
+                   vbTab & Format$(stageStartDate, "yyyymmdd")
         Exit Function
     End If
 
@@ -1450,7 +1845,7 @@ Private Function StageInboundEntries( _
         groupInfo = dict(CStr(keys(i)))
 
         result.Add CStr(groupInfo(0)) & vbTab & CStr(groupInfo(1)) & vbTab & _
-                   QuantityText(CDbl(groupInfo(2)))
+                   QuantityText(CDbl(groupInfo(2))) & vbTab & Left$(CStr(keys(i)), 8)
 
     Next i
 
@@ -1701,6 +2096,13 @@ Public Sub UpdateChatSuggestions(ByVal keyword As String)
         mList.AddItem CStr(modelName)
     Next modelName
 
+    ' 모델코드가 아니면 영업 명칭으로 찾기 (예: "제습" → "제습기 20리터 · MODEL-002")
+    If mList.ListCount = 0 Then
+        For Each modelName In NLSuggest(keyword)
+            mList.AddItem CStr(modelName)
+        Next modelName
+    End If
+
     mList.Visible = (mList.ListCount > 0)
 
 End Sub
@@ -1708,6 +2110,11 @@ End Sub
 Public Sub SelectChatSuggestion(ByVal selectedModel As String)
 
     mUpdatingSuggestions = True
+
+    ' "제습기 20리터 · MODEL-002" → 모델코드만
+    If InStr(1, selectedModel, " " & ChrW(183) & " ") > 0 Then
+        selectedModel = Mid$(selectedModel, InStrRev(selectedModel, " " & ChrW(183) & " ") + 3)
+    End If
 
     mInput.Value = selectedModel
     mList.Visible = False

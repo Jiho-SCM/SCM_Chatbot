@@ -13,7 +13,7 @@ Option Explicit
 ' ============================================================
 
 ' 남길 시트
-Private Const KEEP_SHEETS As String = "입고 일정,이송 정보,배정요약"
+Private Const KEEP_SHEETS As String = "입고 일정,이송 정보,배정요약,자연어사전,자연어동의어"
 
 
 Public Sub CreateSCMDistributionFile()
