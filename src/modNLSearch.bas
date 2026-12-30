@@ -911,7 +911,7 @@ Private Function FindCenter(ByRef t As String) As String
 End Function
 
 
-' 이송 정보 B열의 센터명으로 별칭 만들기 ("A센터" → A센터, A)
+' 이송 정보 B열의 센터명으로 별칭 만들기 ("A센터" → A센터, A / "북부(1창고)" → 북부)
 Private Sub BuildCenters()
 
     Dim i As Long
@@ -931,8 +931,14 @@ Private Sub BuildCenters()
             a = NormText(nm)
             If Len(a) >= 2 Then mCenters(a) = nm
 
+            ' 괄호 앞부분만 + "센터"/"공장" 빼기
+            '   북부(1창고) → 북부 / 남부공장 → 남부 / 중앙센터 → 중앙
+            a = nm
             If InStr(1, a, "(") > 0 Then a = Left$(a, InStr(1, a, "(") - 1)
+            a = NormText(a)
+            a = Replace$(a, "물류센터", "")
             a = Replace$(a, "센터", "")
+            a = Replace$(a, "공장", "")
             If Len(a) >= 2 Then
                 If Not mCenters.Exists(a) Then mCenters(a) = nm
             End If
